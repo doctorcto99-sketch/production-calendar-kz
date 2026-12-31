@@ -1,0 +1,51 @@
+name: "Закрытый тест / Closed test"
+description: "Записаться в тестировщики или сообщить о проверке календаря"
+title: "[Closed test] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за интерес к бесплатному Производственному календарю!
+        Тест в Google Play ещё готовится. Официальная ссылка появится в README.
+        Это публичная форма: не указывайте адрес Google-аккаунта, номер телефона, зарплату, ФИО, реальные графики или резервные копии. Для проверок используйте вымышленные данные.
+  - type: dropdown
+    id: purpose
+    attributes:
+      label: "Что хотите сделать?"
+      options:
+        - "Готов участвовать в закрытом тесте"
+        - "Хочу отправить результат тестирования"
+        - "Нашёл ошибку в календаре"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: "Модель устройства и версия Android (необязательно)"
+      placeholder: "Например: Galaxy A52, Android 14"
+    validations:
+      required: false
+  - type: dropdown
+    id: schedule
+    attributes:
+      label: "Какой график интересует?"
+      options:
+        - "Вахта / сменный график"
+        - "Пятидневка или шестидневка"
+        - "Другой график / просто проверяю"
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: "Комментарий или результат проверки (необязательно)"
+      description: "Если нашли ошибку, напишите шаги, ожидаемый и фактический результат. Только вымышленные данные."
+    validations:
+      required: false
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "Публичная форма"
+      options:
+        - label: "Понимаю, что мой ответ виден публично и не содержит персональных сведений."
+          required: true
