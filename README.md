@@ -11,7 +11,7 @@
 
 Хотите участвовать? Заполните [форму набора тестировщиков](https://github.com/doctorcto99-sketch/production-calendar-kz/issues/new?template=closed-test.yml). Достаточно модели устройства и версии Android, если удобно. Не публикуйте адрес Google-аккаунта, зарплату, личные данные или резервные копии.
 
-Участие добровольное и бесплатное. Правила закрытого тестирования: [справка Google Play](https://support.google.com/googleplay/android-developer/answer/14151465?hl=ru). Доступ к публичному выпуску зависит от проверки Google.
+Участие добровольное и бесплатное. [Пять минут проверки и примеры тестовых расчётов](TESTING.md). Правила закрытого тестирования: [справка Google Play](https://support.google.com/googleplay/android-developer/answer/14151465?hl=ru). Доступ к публичному выпуску зависит от проверки Google.
 
 ## Установка и перенос из V8
 
