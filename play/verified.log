@@ -1,0 +1,131 @@
+✔ inclusive Jan 1–8 = 3 working days (3.593892ms)
+✔ every correct ministry XLS monthly total and exceptions (3.690976ms)
+✔ annual published 247, 0 unknown; published aggregate 247 (2.797389ms)
+✔ four published swap dates (0.430791ms)
+✔ Constitution on March 15 not August 30; Kurban no extra transfer (0.34311ms)
+✔ confirmed transfers and special days (2.494689ms)
+✔ shift 2/2 independent holidays, covers earlier anchor via positive mod (0.919697ms)
+✔ 22/22 shift, anchored (0.421687ms)
+✔ leap dates and UTC month/year boundaries (0.381037ms)
+✔ no impossible dates, invalid shift or period (0.69981ms)
+✔ month grid 7 columns with correct start and entries (1.286933ms)
+✔ published pairs and partial range (0.395528ms)
+✔ 60/30 work across 2027–29 (40.284717ms)
+✔ 60/30 off across 2027–29 (28.840794ms)
+✔ 90/30 work across 2027–29 (32.003606ms)
+✔ 90/30 off across 2027–29 (18.536817ms)
+✔ 45/15 work across 2027–29 (17.908713ms)
+✔ 45/15 off across 2027–29 (17.437272ms)
+✔ 30/90 work across 2027–29 (19.596382ms)
+✔ 30/90 off across 2027–29 (18.576154ms)
+✔ 180/180 work across 2027–29 (22.078112ms)
+✔ 180/180 off across 2027–29 (16.122377ms)
+✔ Independent limits for each phase (0.374357ms)
+✔ Kazakhstan local date at UTC+5 boundary (1.263068ms)
+✔ next standard work in 2027, starts before data flagged (1.828809ms)
+✔ countdown over confirmed rest days (0.630658ms)
+✔ shift next day independent of holiday (0.606953ms)
+✔ ICS standard Jan1–8 dates exactly 5/6/8 all-day and exclusive end (3.197202ms)
+✔ ICS skips transferred days off and preserves shift leap day (2.205228ms)
+✔ ICS invalid/out-of-scope/bounded export (1.27072ms)
+✔ ICS includes Saturday only (1.512899ms)
+✔ FX decimal nominal and cross conversions (2.419306ms)
+✔ Reject invalid rates and dates, distinguish stale from unavailable (1.142969ms)
+✔ Fractional hours and monthly net round only after division (0.569096ms)
+✔ Nominal 100 KRW, USD and immutable KZT base (0.370241ms)
+✔ Paid plan and replacement fact are independent of shift cycle (9.004586ms)
+✔ 14th, leap February, clamping and anchor change share exactly one boundary (6.010495ms)
+✔ No implicit overtime charge or invented future norm (0.578369ms)
+✔ six-day January 1–8 = 4; Jan4,5,6,8 (4.287384ms)
+✔ six-day official aggregate 299 workdays and 1993h; only Sunday transfers (4.242818ms)
+✔ six monthly derived totals (2.733023ms)
+✔ six-day calendar ICS exact Jan work events; countdown Jan4 (3.605851ms)
+✔ all 9 cycles across leap and year boundary, both phases (16.525848ms)
+✔ custom unequal 3/5 phase; holidays independent (0.276431ms)
+✔ Training 11h with fact 8h preserves the official norm and corrects only once (3.282459ms)
+✔ Absences and zero plan affect personal ICS only (2.183646ms)
+✔ Future cycle and overrides do not change previous dates (1.56068ms)
+✔ The weekly projection is opt-in and never supplies an official norm (0.334548ms)
+✔ 48 official month × schedule × norm entries match byte-identified XLS extraction, annual totals (1.833296ms)
+✔ calendar monthly work/off/holiday partition; published transfers (8.358825ms)
+✔ shift hours quarter-hour, zero shift, fractional and reject invalid (0.232766ms)
+✔ travel across year boundary, no overlap, no added work hours; manual mark/suppress (1.076981ms)
+✔ holiday remains alongside shift; no double-count (0.328388ms)
+✔ hourly example 437200 and percent base not cascade (0.81383ms)
+✔ fixed salary, optional prorate, zero, disabled, decimals, validation (0.780751ms)
+✔ 12h holiday ×2000 ×0.5 =12000 extra; religious Jan7; no nonwork (0.701243ms)
+✔ normal rotation Saturday no premium by default; explicit contract only; overlapping holiday once (0.450941ms)
+✔ manual personal rest, actual zero, manual hours only date marks, travel excludes, rest compensation and working Saturday (0.781141ms)
+✔ user-defined withholding 437200 ×10%, gross/base independent, fixed, disabled, zero and overgross rejected (1.399961ms)
+✔ annual indexation before, exact anniversary, after, compound, year rollover, disabled and invalid (0.532903ms)
+✔ 192 exact month × schedule × norm cells, annual sums and date model 2024–27 (21.238252ms)
+✔ historical special and transferred working dates, Constitution transition not retroactive (0.583918ms)
+✔ effective histories separate, ordered and immutable; duplicates/history edits require confirmation (1.72921ms)
+✔ cross-year timeline and history ICS no invented days; no past overwrite (2.022857ms)
+✔ hourly before Jan2025 salary after, third version 2026 and re-index base (0.502507ms)
+✔ 2020–2027 date and hour models all 384 month×norm cells; exact year totals (48.628775ms)
+✔ 2015 published balance only; 1991–2014 and 2016–19 missing official dates (0.520994ms)
+✔ 1991 date, 2000 leap, 1900 invalid leap, historic personal shift cross 2019–20 (2.158168ms)
+✔ historical actual holidays and signed transfers not new holiday law (0.241429ms)
+✔ unknown date manual premium needs opt-in and explicit hours; no auto retro holiday (0.977794ms)
+✔ strict local backup round trip; legacy V5 holiday field optional; reject invalid records, duplicate version, oversized and wrong schema (5.612183ms)
+✔ 2026 / 2027 and support (2.752572ms)
+✔ YTD crossing, unknown prior, overrides, reset, caps (1.068308ms)
+✔ zero, manual years, switches and order (0.604539ms)
+✔ QA March 36h, all 17 overrides (2.124098ms)
+✔ QA indexing half up (0.278944ms)
+✔ Saturday holiday, no stacking, skipped shift, alternate rest (0.73962ms)
+✔ 2027 published source and XLS digest reference (0.90133ms)
+✔ std 365 dates including all holidays, work swaps, transfers and regular days (4.435674ms)
+✔ std 36h 12 monthly balances (2.262764ms)
+✔ std 40h 12 monthly balances (1.504987ms)
+✔ std ICS and historical ICS match full calendar (74.07948ms)
+✔ six 365 dates including all holidays, work swaps, transfers and regular days (2.904178ms)
+✔ six 36h 12 monthly balances (1.769591ms)
+✔ six 40h 12 monthly balances (0.996431ms)
+✔ six ICS and historical ICS match full calendar (79.58942ms)
+✔ 2027-07-03 personal plan, rest, zero, Saturday contract and ICS (1.861918ms)
+✔ 2027-07-05 personal plan, rest, zero, Saturday contract and ICS (0.531941ms)
+✔ 2027-12-11 personal plan, rest, zero, Saturday contract and ICS (0.481876ms)
+✔ 2027-12-17 personal plan, rest, zero, Saturday contract and ICS (0.325023ms)
+✔ 2026 and 2027 do not carry unused relief into February (0.908911ms)
+ℹ tests 91
+ℹ suites 0
+ℹ pass 91
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 566.479678
+2028 {
+  std: [ 260, 2080, 1872 ],
+  six: [ 313, 2085, 1878 ],
+  shift: [ 185, 2220, 2220 ]
+}
+2029 {
+  std: [ 261, 2088, 1879.2 ],
+  six: [ 313, 2087, 1878 ],
+  shift: [ 176, 2112, 2112 ]
+}
+2030 {
+  std: [ 261, 2088, 1879.2 ],
+  six: [ 313, 2087, 1878 ],
+  shift: [ 185, 2220, 2220 ]
+}
+1096 dates x3, 144 absent official norms, leap and hypothetical personal swap PASS
+Note: project/src/com/timontools/productioncalendar/kz/Nbk.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+24 deterministic queue checks PASS
+PASS: sixth posted once at +1 min, restart every minute, exact grace, 50/50 FIFO with new arrivals, cancellation
+NBK parser PASS
+71 JVM policy checks PASS
+32 release policy checks PASS
+Nbk.fetch HTTPS interception PASS. Only 2 date-only GET routes, no body/custom headers, rejects redirect and 4 invalid inputs.
+Note: variant/src/com/timontools/productioncalendar/kz/Nbk.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+24 deterministic queue checks PASS
+PASS: sixth posted once at +1 min, restart every minute, exact grace, 50/50 FIFO with new arrivals, cancellation
+NBK parser PASS
+Nbk.fetch HTTPS interception PASS. Only 2 date-only GET routes, no body/custom headers, rejects redirect and 4 invalid inputs.
+Node UI stubs PASS. No calls on startup/currency/manual. Native bridge receives empty string or date only. Exact external links without form text.
+5 Play Java files parse PASS (syntax only)
