@@ -1,0 +1,17 @@
+Производственный календарь
+Copyright (C) 2026 Timon Tools contributors
+SPDX-License-Identifier: GPL-3.0-only
+
+This program is free software. You can redistribute it and/or modify it under
+the terms of version 3 of the GNU General Public License, as published by
+the Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY, without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for
+more details. The full license is included in LICENSE.
+
+Это уведомление относится к собственным исходникам проекта. Правовые акты,
+публикации ведомств, сторонние инструменты и их названия принадлежат
+соответствующим правообладателям. В тестах используются контрольные числа
+из открытых публикаций, ссылки на которые приведены в документации.

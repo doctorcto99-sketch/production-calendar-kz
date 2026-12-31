@@ -1,0 +1,4 @@
+<resources>
+ <color name="launchCanvas">#101C22</color>
+ <style name="CalendarBase" parent="NightHost"/>
+</resources>
