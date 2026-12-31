@@ -1,0 +1,25 @@
+<resources>
+ <color name="launchCanvas">#EFF5F4</color>
+ <color name="dayCanvas">#EFF5F4</color>
+ <color name="nightCanvas">#101C22</color>
+ <style name="DayBase" parent="android:style/Theme.Material.Light.NoActionBar">
+  <item name="android:windowBackground">@color/dayCanvas</item>
+  <item name="android:statusBarColor">@color/dayCanvas</item>
+  <item name="android:navigationBarColor">@color/dayCanvas</item>
+  <item name="android:windowLightStatusBar">true</item>
+  <item name="android:colorAccent">#0C7168</item>
+ </style>
+ <style name="DayBars" parent="DayBase"/>
+ <style name="DayHost" parent="DayBars"/>
+ <style name="NightBase" parent="android:style/Theme.Material.NoActionBar">
+  <item name="android:windowBackground">@color/nightCanvas</item>
+  <item name="android:statusBarColor">@color/nightCanvas</item>
+  <item name="android:navigationBarColor">@color/nightCanvas</item>
+  <item name="android:windowLightStatusBar">false</item>
+  <item name="android:colorAccent">#0C7168</item>
+ </style>
+ <style name="NightBars" parent="NightBase"/>
+ <style name="NightHost" parent="NightBars"/>
+ <style name="CalendarBase" parent="DayHost"/>
+ <style name="AppTheme" parent="CalendarBase"/>
+</resources>
