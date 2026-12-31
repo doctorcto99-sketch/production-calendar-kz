@@ -17,11 +17,9 @@ import javax.net.ssl.HttpsURLConnection;
 import org.json.*;
 
 final class Updates {
- // Enable only after independent verification of the public repository.
- static final boolean PUBLIC=false;
- static final String PATH="doctorcto99-sketch/production-calendar-kz";
- static final String REPO="https://github.com/"+PATH;
- static final String LATEST="https://api.github.com/repos/"+PATH+"/releases/latest";
+ static final boolean PUBLIC=true;
+ static final String LATEST=Policy.LATEST;
+ static final class NoRelease extends IOException {}
  static final AtomicBoolean busy=new AtomicBoolean();
  static SharedPreferences state(Context c){return c.getSharedPreferences("installer",Context.MODE_PRIVATE);}
  static void msg(Context c,String m){Toast.makeText(c,m,Toast.LENGTH_LONG).show();}
@@ -54,6 +52,7 @@ final class Updates {
     h.setUseCaches(false);h.setRequestProperty("Accept-Encoding","identity");
     h.setRequestProperty("User-Agent","ProductionCalendarKZ");
     int code=h.getResponseCode();
+    if(Policy.noRelease(code,asset))throw new NoRelease();
     if(asset&&k==0&&(code==302||code==307)){
      uri=URI.create(h.getHeaderField("Location"));
      if(!Policy.redirect(uri))throw new IOException();
@@ -68,6 +67,7 @@ final class Updates {
       out.write(buf,0,n);md.update(buf,0,n);
      }
     }
+    Policy.budget(SystemClock.elapsedRealtime()-start,count,max);
     return Policy.hex(md.digest());
    }finally{h.disconnect();}
   }
@@ -81,28 +81,33 @@ final class Updates {
     ByteArrayOutputStream out=new ByteArrayOutputStream();fetch(LATEST,out,1048576,false);
     JSONObject release=new JSONObject(out.toString("UTF-8"));
     String tag=release.getString("tag_name");
-    if(release.getBoolean("draft")||release.getBoolean("prerelease")||!tag.matches("v[0-9]{1,6}\\.[0-9]{1,6}\\.[0-9]{1,6}"))throw new IOException();
-    String url=REPO+"/releases/download/"+tag+"/"+Policy.ASSET;
+    if(!Policy.stable(tag,release.getBoolean("draft"),release.getBoolean("prerelease")))throw new IOException();
+    String current=a.getPackageManager().getPackageInfo(Policy.APP,0).versionName;
+    if(!Policy.newer(tag,current)){
+     a.runOnUiThread(()->msg(a,"Более новой стабильной версии нет."));return;
+    }
+    String url=Policy.assetUrl(tag);
     JSONArray list=release.getJSONArray("assets");JSONObject asset=null;
     for(int i=0;i<list.length();i++){
      JSONObject entry=list.getJSONObject(i);
      if(Policy.ASSET.equals(entry.getString("name"))){
-      if(asset!=null||!url.equals(entry.getString("browser_download_url"))||!"uploaded".equals(entry.getString("state")))throw new IOException();
+      if(asset!=null)throw new IOException();
       asset=entry;
      }
     }
     if(asset==null)throw new IOException();
     String digest=asset.getString("digest");long size=asset.getLong("size");
-    if(size<=0||size>Policy.LIMIT||!digest.matches("sha256:[a-f0-9]{64}"))throw new IOException();
+    if(!Policy.releaseAsset(tag,asset.getString("name"),asset.getString("browser_download_url"),
+       asset.getString("state"),size,digest))throw new IOException();
     String notes=release.optString("body","");String body=notes.substring(0,Math.min(4000,notes.length()));
-    String current=a.getPackageManager().getPackageInfo(Policy.APP,0).versionName;
     a.runOnUiThread(()->{
      if(a.isDestroyed()||a.isFinishing())return;
-     if(tag.equals("v"+current)){msg(a,"Установлена текущая версия");return;}
      new AlertDialog.Builder(a).setTitle("Релиз "+tag).setMessage(body+"\n\n"+size/1024+" КБ")
       .setNegativeButton("Отмена",null).setPositiveButton("Скачать и проверить",(d,w)->download(a,url,size,digest,tag)).show();
     });
-   }catch(Exception e){a.runOnUiThread(()->msg(a,"Проверка недоступна. Повторите позже."));}
+   }catch(NoRelease e){a.runOnUiThread(()->msg(a,"GitHub не нашёл опубликованного стабильного релиза."));}
+   catch(java.net.SocketTimeoutException e){a.runOnUiThread(()->msg(a,"GitHub не ответил вовремя. Повторите позже."));}
+   catch(Exception e){a.runOnUiThread(()->msg(a,"Проверка недоступна. Повторите позже."));}
    finally{busy.set(false);}
   }).start();
  }
@@ -111,6 +116,7 @@ final class Updates {
   new Thread(()->{
    File part=new File(a.getCacheDir(),"calendar.part"),f=new File(a.getCacheDir(),"calendar-verified.apk");boolean handed=false;
    try{
+    if(!Policy.releaseAsset(tag,Policy.ASSET,url,"uploaded",size,digest))throw new IOException();
     if(!Policy.space(f.getParentFile().getUsableSpace(),size))throw new IOException();
     String actual;
     try(FileOutputStream out=new FileOutputStream(part)){actual=fetch(url,out,size,true);out.getFD().sync();}

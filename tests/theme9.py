@@ -49,14 +49,14 @@ with sync_playwright() as pw:
    p.goto('https://appassets.androidplatform.net/index.html')
    check(mode,True)
    assert p.inner_text('h1')=='Производственный календарь'
-   assert '1.1.1' not in p.inner_text('body') and 'V8' not in p.inner_text('body')
+   assert '1.2.1' not in p.inner_text('body') and 'V8' not in p.inner_text('body')
    shot('01-month')
    colors=p.evaluate("""()=>Array.from(document.querySelectorAll('#grid .day'),el=>[getComputedStyle(el).color,getComputedStyle(el).backgroundColor])""")
    legend=p.evaluate("""()=>Array.from(document.querySelectorAll('#legend span'),el=>[getComputedStyle(el).color,getComputedStyle(document.querySelector('.calendar')).backgroundColor])""")
    score=min(contrast(*pair) for pair in colors+legend)
    assert score>=4.5,score
    p.click('#openSettings');p.click('#about>summary')
-   assert '1.1.1' in p.inner_text('#about')
+   assert '1.2.1' in p.inner_text('#about')
    p.locator('#about').evaluate("e=>e.scrollIntoView({block:'center'})");shot('02-about');p.click('#cancelSettings')
    assert p.evaluate("window.savedMode")=="system"
    p.click('#openSettings');p.get_by_text('Внешний вид',exact=True).click()

@@ -32,7 +32,7 @@ public final class PolicyTest {
    check(!Policy.upgrade(Policy.APP,10,11,sdk,26,sig,bad));
    check(!Policy.upgrade(Policy.APP+".test",10,11,sdk,26,sig,sig));
   }
-  String path="/github-production-release-asset/123/abc?mock=1",host="release-assets.githubusercontent.com";
+  String path="/github-production-release-asset/1519049764/abc?mock=1",host="release-assets.githubusercontent.com";
   check(Policy.redirect(URI.create("https://"+host+path)));
   for(String base:new String[]{"http://"+host,"https://"+host+".test","https://"+host+"@evil.test","https://"+host+":80","https://example.org","https://"+host+"/bad"})
    check(!Policy.redirect(URI.create(base+path)));

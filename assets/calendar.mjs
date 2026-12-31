@@ -544,9 +544,9 @@ export function shiftValid(c) {
     Number.isInteger(c.on) &&
     Number.isInteger(c.off) &&
     c.on >= 1 &&
-    c.on <= 60 &&
+    c.on <= 180 &&
     c.off >= 1 &&
-    c.off <= 60 &&
+    c.off <= 180 &&
     (c.phase === undefined || c.phase === "work" || c.phase === "off")
   );
 }
@@ -742,7 +742,7 @@ export function payEstimate({
   const cents = Math.round(rate * 100),
     base =
       kind === "hour"
-        ? portion(cents, hours, 1)
+        ? hourCents(cents, hours)
         : prorate
           ? portion(cents, hours, norm)
           : cents;
@@ -774,7 +774,7 @@ export function payEstimate({
 export function workedHourValid(h) {
   return Number.isFinite(h) && h >= 0 && h <= 24 && Number.isInteger(h * 4);
 }
-export function scheduledDailyHours(t, mode, c) {
+export function attendance(t, mode, c) {
   const k = classify(t, mode, c);
   if (c?.days?.[iso(t)]?.plan != null) return c.days[iso(t)].plan;
   if (k.kind === "unknown") return null;
@@ -782,6 +782,40 @@ export function scheduledDailyHours(t, mode, c) {
   if (mode === "shift") return c.hours;
   if (c.week === 36) return mode === "six" ? 6 : 7.2;
   return mode === "six" ? (new Date(t).getUTCDay() === 6 ? 5 : 7) : 8;
+}
+// A recorded fact is already paid time. Only planned attendance loses a break.
+export function paidPlan(hours,minutes=0) {
+  if (!Number.isInteger(minutes) || minutes<0 || minutes>=1440 ||
+      !Number.isFinite(hours) || hours<0 || hours>24 || (minutes && minutes>=hours*60))
+    throw Error("Перерыв должен быть короче смены. Введите целые минуты.");
+  return (Math.round(hours*60)-minutes)/60;
+}
+export function scheduledDailyHours(t,mode,c) {
+  const gross=attendance(t,mode,c);
+  if (!gross) return gross;
+  const mins=c?.days?.[iso(t)]?.pause ?? (mode==="shift" ? c.pause ?? 0 : 0);
+  return paidPlan(gross,mins);
+}
+export function payWindow(year,m,start=1,next=start) {
+  function edge(month,day){
+    if(!Number.isInteger(day)||day<1||day>31) throw Error("Начало периода от 1 до 31.");
+    return Date.UTC(year,month,Math.min(day,new Date(Date.UTC(year,month+1,0)).getUTCDate()));
+  }
+  return [edge(m,start),edge(m+1,next)];
+}
+export function overtime(hours,limit,percent=0,rate=null) {
+  if(!Number.isFinite(hours)||!Number.isFinite(limit))return {hours:null,extra:0};
+  if(limit<0 || hours<0 || !moneyValid(percent) || percent>1000)throw Error("Проверьте параметры переработки.");
+  const minutes=Math.max(0,Math.round((hours-limit)*60));
+  if(!percent||!minutes||rate===null)return {hours:minutes/60,extra:0};
+  if(!moneyValid(rate))throw Error("Проверьте ставку.");
+  return {hours:minutes/60,extra:rounded(BigInt(minutes)*BigInt(Math.round(rate*100))*BigInt(Math.round(percent*100)),600000n)/100};
+}
+// Repeating minute fractions must not lose a tiyn at half-cent ties.
+function hourCents(cents,hours){
+  const minutes=Math.round(hours*60);
+  return Math.abs(hours*60-minutes)<0.0001
+    ? rounded(BigInt(cents)*BigInt(minutes),60n) : portion(cents,hours,1);
 }
 export function premiumCalc(a, b, mode, c, pay, rate) {
   if (
@@ -1060,7 +1094,9 @@ function validateScheduleBackup(x) {
     ![36, 40].includes(x.week)
   )
     throw Error("Некорректный график.");
+  if(Object.hasOwn(x,"pause"))paidPlan(x.hours,x.pause);
   return {
+    ...(Object.hasOwn(x,"pause")?{pause:x.pause}:{}),
     mode: x.mode,
     anchor: x.anchor,
     on: x.on,
@@ -1146,6 +1182,14 @@ function validatePayBackup(x) {
     "indexBase",
   ])
     out[k] = x[k];
+  if(Object.hasOwn(x,"period")){
+    const v=x.period;
+    if(!plain(v)||Object.keys(v).length!==3||!Number.isInteger(v.anchor)||v.anchor<1||v.anchor>31||
+       !(v.limit===null || (moneyValid(v.limit)&&v.limit<=744&&Number.isInteger(v.limit*4))) ||
+       !moneyValid(v.percent)||v.percent>1000 || (x.kind!=="hour"&&v.percent!==0))
+      throw Error("Проверьте границу периода, норму и надбавку.");
+    out.period={anchor:v.anchor,limit:v.limit,percent:v.percent};
+  }
   if (x.kz !== undefined) out.kz = taxOptions(x.kz);
   out.addons = validateRows(x.addons);
   out.deductions = validateRows(x.deductions, true);
@@ -1362,6 +1406,9 @@ function premiumCents(hours, rate, multiplier) {
   const [h, i] = decimal(hours),
     [r, s] = decimal(rate),
     [m, n] = decimal(multiplier);
+  const minutes=Math.round(hours*60);
+  if(Math.abs(hours*60-minutes)<0.0001)
+    return rounded(BigInt(minutes)*r*(m-n)*100n,60n*s*n);
   return rounded(h * r * (m - n) * 100n, i * s * n);
 }
 
@@ -1475,7 +1522,8 @@ export function decode(text) {
       parseISO(date) === null ||
       date < "1991" ||
       !plain(v) ||
-      Object.keys(v).length !== 4 ||
+      Object.keys(v).length !== (Object.hasOwn(v,"pause")?5:4) ||
+      (Object.hasOwn(v,"pause") && (!Number.isInteger(v.pause)||v.pause<0||v.pause>=1440)) ||
       !Object.hasOwn(categories, v.status) ||
       typeof v.status !== "string" ||
       typeof v.note !== "string" ||
@@ -1484,6 +1532,12 @@ export function decode(text) {
       (["vacation", "off", "sick", "travel"].includes(v.status) && v.plan > 0)
     )
       fail();
+    const schedule=asOf(checked.schedules,date.slice(0,7))?.value;
+    if(schedule && date.slice(0,7)>=checked.start && (schedule.pause||Object.hasOwn(v,"pause"))){
+      const gross=attendance(parseISO(date),schedule.mode,{...schedule,days,forecast:true});
+      if(gross>0)paidPlan(gross,v.pause??(schedule.mode==="shift"?schedule.pause:0));
+      else if(v.pause>0)fail();
+    }
     const r = v.reminder;
     if (
       r !== null &&

@@ -1,3 +1,4 @@
+import { attendance, paidPlan, payWindow, overtime } from "./calendar.mjs";
 import { paletteValid, saveIfChanged, officialTile, mark, legend, setupPalette, openPalette, restoreAccent, saveAccent } from "./palette.mjs";
 import { initFx } from "./fx.mjs";
 import {
@@ -15,13 +16,13 @@ import {
   classify,
   summarize,
   shiftValid,
+  shiftStatus,
   OFFICIAL_MONTHS,
   SIX_MONTHS,
   SIX_HOURS,
   standardMode,
   officialNorm,
   shiftHoursValid,
-  hoursForShifts,
   travelValid,
   travelStatus,
   travelCounts,
@@ -133,7 +134,7 @@ function dateDetail(t) {
   if (entry || fact != null) {
     const summary = document.createElement("small");
     summary.textContent = [
-      entry?.plan != null ? "План " + entry.plan + " ч" : "",
+      entry?.plan != null ? "Присутствие " + entry.plan + " ч" : "",
       fact != null ? "Факт " + fact + " ч" : "",
       entry?.note || "",
       entry?.reminder?.when?.replace("T", " ") || "",
@@ -286,7 +287,7 @@ function render() {
       : "Официальные нормы не подтверждены"
     : "По графику · " +
       fmtNum.format(prefs.hours) +
-      " ч/смена · не табель явки";
+      " ч/смена" + (prefs.pause?" · перерыв "+prefs.pause+" мин":"") + " · не табель явки";
   $("monthHours").replaceChildren(hh, hp);
   $("planTitle").textContent =
     (st ? "Рабочих дней · " : "Смен · ") +
@@ -389,9 +390,7 @@ function render() {
 
   let displayPlan = h;
   if (year > 2027 && st && hasSchedule()) {
-    displayPlan = 0;
-    for (let t = a; t <= b; t += 86400000)
-      displayPlan += scheduledDailyHours(t, prefs.mode, prefs);
+    displayPlan = weekdayPlan(a,b,prefs);
   }
   showHours(a, b, hasSchedule() || drafting ? displayPlan : null);
   if (selected !== null && selected >= a && selected <= b) dateDetail(selected);
@@ -458,14 +457,17 @@ $("applyShift").addEventListener("click", () => {
     off: Number($("off").value),
     phase: $("phase").value,
     hours: Number($("shiftHours").value),
+    pause: $("shiftPause").valueAsNumber,
     travelOut: Number($("travelOut").value),
     travelBack: Number($("travelBack").value),
   };
   if (!shiftValid(c) || !shiftHoursValid(c.hours) || !travelValid(c)) {
     $("shiftError").textContent =
-      "Проверь дату, дни 1–60, часы с шагом 0,25 и суммарную дорогу не дольше межвахты.";
+      "Проверь дату, дни 1–180, часы с шагом 0,25 и суммарную дорогу не дольше межвахты.";
     return;
   }
+  try { paidPlan(c.hours,c.pause); }
+  catch(e){ $("shiftError").textContent=e.message; return; }
   $("shiftError").textContent = "";
   Object.assign(prefs, c);
   shiftPreview();
@@ -473,23 +475,49 @@ $("applyShift").addEventListener("click", () => {
   save();
   render();
 });
-function syncPreset() {
-  for (const b of document.querySelectorAll("[data-cycle]"))
-    b.setAttribute(
-      "aria-pressed",
-      String(
-        $("on").value === b.dataset.cycle && $("off").value === b.dataset.cycle,
-      ),
-    );
+function clearCyclePreview() {
+  $("cyclePreview").replaceChildren();
+  $("phasePreview").textContent = "";
+  $("shiftError").textContent = "";
 }
-for (const b of document.querySelectorAll("[data-cycle]"))
+function syncPreset() {
+  clearCyclePreview();
+  const on = $("on").valueAsNumber, off = $("off").valueAsNumber;
+  let selected = false;
+  for (const b of document.querySelectorAll("#cycleOptions [data-rest]")) {
+    const match = on === Number(b.dataset.cycle ?? b.dataset.personal) &&
+      off === Number(b.dataset.rest);
+    b.setAttribute("aria-pressed", String(match));
+    selected ||= match;
+  }
+  $("customCycle").setAttribute("aria-pressed", String(!selected));
+  const valid = $("on").validity.valid && $("off").validity.valid;
+  $("cycleInfo").textContent = valid
+    ? (selected ? "Цикл" : "Свой график") + " · " + on + "/" + off + " · " + (on + off) + " дн."
+    : "Введите целые числа от 1 до 180.";
+  $("swapCycle").disabled = !valid;
+}
+for (const b of document.querySelectorAll("#cycleOptions [data-rest]"))
   b.addEventListener("click", () => {
-    $("on").value = b.dataset.cycle;
-    $("off").value = b.dataset.cycle;
+    $("on").value = b.dataset.cycle ?? b.dataset.personal;
+    $("off").value = b.dataset.rest;
     syncPreset();
+    if (drafting) $("saveScheduleVersion").checked = true;
   });
-$("on").addEventListener("input", syncPreset);
-$("off").addEventListener("input", syncPreset);
+$("swapCycle").onclick = () => {
+  const work = $("on").value;
+  $("on").value = $("off").value;
+  $("off").value = work;
+  syncPreset();
+  if (drafting) $("saveScheduleVersion").checked = true;
+};
+$("customCycle").onclick = () => {
+  $("on").focus();
+  $("on").select();
+};
+for (const id of ["on", "off"]) $(id).addEventListener("input", syncPreset);
+for (const id of ["phase", "anchor", "travelOut", "travelBack", "effectiveMonth", "shiftHours", "shiftPause"])
+  $(id).addEventListener("input", clearCyclePreview);
 syncPreset();
 
 function step(n) {
@@ -519,10 +547,16 @@ $("week36").addEventListener("click", () => {
 });
 for (const b of document.querySelectorAll("[data-hours]"))
   b.addEventListener("click", () => {
+    clearCyclePreview();
     $("shiftHours").value = b.dataset.hours;
     syncHours();
   });
+$("shiftPause").oninput=syncHours;
 function syncHours() {
+  try{
+    const paid=paidPlan($("shiftHours").valueAsNumber,$("shiftPause").valueAsNumber);
+    $("paidPreview").textContent="К оплате за смену · "+fmtNum.format(paid)+" ч";
+  }catch(e){$("paidPreview").textContent=e.message}
   for (const b of document.querySelectorAll("[data-hours]"))
     b.setAttribute(
       "aria-pressed",
@@ -555,20 +589,14 @@ for (const id of [
   "on",
   "off",
   "shiftHours",
+  "shiftPause",
   "travelOut",
   "travelBack",
 ])
   $(id).addEventListener("input", () => {
     if (drafting) $("saveScheduleVersion").checked = true;
   });
-for (const b of document.querySelectorAll("[data-personal]"))
-  b.addEventListener("click", () => {
-    $("on").value = b.dataset.personal;
-    $("off").value = b.dataset.personal === "5" ? "2" : "1";
-    syncPreset();
-    if (drafting) $("saveScheduleVersion").checked = true;
-  });
-for (const b of document.querySelectorAll("[data-cycle],[data-hours]"))
+for (const b of document.querySelectorAll("[data-hours]"))
   b.addEventListener("click", () => {
     if (drafting) $("saveScheduleVersion").checked = true;
   });
@@ -642,12 +670,15 @@ function makeInitial() {
 
 const storageKey = "calendar-kz-history-v2",
   pack = (h) => JSON.stringify({ format: "calendar-kz-local-v2", history: h });
+let firstVisit = false;
 let locked = false,
   committed = null,
   revision = 0;
 try {
   const latest = localStorage.getItem(storageKey),
     raw = latest ?? localStorage.getItem("calendar-kz-history-v1");
+  firstVisit = raw === null && localStorage.getItem("calendar-kz-2027-v1") === null &&
+    localStorage.getItem("calendar-kz-guide") === null;
   history =
     raw === null
       ? decode(
@@ -795,12 +826,14 @@ function syncScheduleControls() {
   $("off").value = prefs.off;
   $("phase").value = prefs.phase;
   $("shiftHours").value = prefs.hours;
+  $("shiftPause").value = prefs.pause ?? 0;
   $("travelOut").value = prefs.travelOut;
   $("travelBack").value = prefs.travelBack;
   syncPreset();
   syncHours();
 }
 function openEditor() {
+  closeGuide();
   openPalette();
   loadMonth();
   drafting = true;
@@ -857,11 +890,13 @@ function validateSchedule() {
     off: Number($("off").value),
     phase: $("phase").value,
     hours: Number($("shiftHours").value),
+    pause: $("shiftPause").valueAsNumber,
     travelOut: Number($("travelOut").value),
     travelBack: Number($("travelBack").value),
   };
   if (!shiftValid(c) || !shiftHoursValid(c.hours) || !travelValid(c))
     throw Error("Проверь график, часы и дорогу.");
+  paidPlan(c.hours,c.pause);
   Object.assign(prefs, c);
   shiftPreview();
   return true;
@@ -899,6 +934,12 @@ function commitEditor() {
       );
     }
     if ($("savePayVersion").checked) {
+      for(const id of ["periodDay","ownNorm","extraPercent"]){
+        if(!$(id).checkValidity()){
+          $("payGroup").open=$("periodSettings").open=true;
+          $(id).reportValidity();return;
+        }
+      }
       readPay();
       checkDuplicates(pay);
       if (pay.rate !== null && !moneyValid(pay.rate))
@@ -944,6 +985,16 @@ function commitEditor() {
     render();
   } catch (e) {
     $("historyError").textContent = e.message;
+    if (/Проверь график/.test(e.message)) {
+      $("shiftError").textContent = "Проверьте дату, дни работы и отдыха (1–180), часы и дорогу.";
+      $("on").closest("details").open = true;
+      $("shiftError").scrollIntoView({block:"center"});
+    }
+    if (/Перерыв|перерыв/.test(e.message)) {
+      $("shiftError").textContent=e.message;
+      $("shiftPause").closest("details").open=true;
+      $("shiftPause").focus();
+    }
     if (/Подтвер|начала работы/.test(e.message)) {
       $("confirmHistory").closest("details").open = true;
       $("confirmHistory").scrollIntoView({ block: "center" });
@@ -970,17 +1021,23 @@ function scheduled(m, c = prefs) {
   const official = standardMode(c.mode)
     ? officialNorm(m, c.mode, c.week, year)
     : null;
+  if(c.mode==="shift"){
+    try{return weekdayPlan(a,b,c)}
+    catch(e){if(!drafting)throw e;return NaN}
+  }
   return personalPlan(
     a,
     b,
     c,
-    standardMode(c.mode)
-      ? (official?.hours ?? NaN)
-      : hoursForShifts(
-          summarize(a, b, "shift", { ...c, days: null }).work,
-          c.hours,
-        ),
+    official?.hours ?? NaN,
   );
+}
+// Display only. Never substitute predicted hours for a legal payroll norm.
+function weekdayPlan(a,b,c) {
+  let hours = 0;
+  for (let t = a; t <= b; t += 86400000)
+    hours += scheduledDailyHours(t, c.mode, c);
+  return actualHours(hours,0);
 }
 function renderAnnual() {
   let n = 0,
@@ -1000,6 +1057,10 @@ function renderAnnual() {
           ? officialNorm(m, c.mode, c.week, year)?.days
           : r.work;
       hrs = scheduled(m, c);
+      if (year > 2027 && standardMode(c.mode)) {
+        days = r.work;
+        hrs = weekdayPlan(a,b,c);
+      }
       if (Number.isFinite(days) && Number.isFinite(hrs)) {
         n += days;
         h += hrs;
@@ -1021,7 +1082,7 @@ function renderAnnual() {
   $("annualRows").replaceChildren(...rows);
   $("annualDaysLabel").textContent = "Дни / смены";
   $("annualSummary").textContent =
-    year +
+    (year > 2027 ? "План ≈ · без официальной нормы · " : "") + year +
     " · " +
     n +
     " дн./смен · " +
@@ -1048,6 +1109,8 @@ function readPay() {
   const manual = $("manualHours").value;
   pay.manualByMonth[monthKey()] = manual === "" ? null : Number(manual);
   Object.assign(pay, {
+    period:{anchor:$("periodDay").valueAsNumber,limit:$("ownNorm").value===""?null:$("ownNorm").valueAsNumber,
+      percent:$("payKind").value==="hour"?$("extraPercent").valueAsNumber:0},
     kz: readKZ(),
     kind: $("payKind").value,
     rate: $("payRate").value === "" ? null : Number($("payRate").value),
@@ -1162,6 +1225,9 @@ function syncPayControls() {
   syncKZ();
   $("addons").replaceChildren();
   $("deductions").replaceChildren();
+  $("periodDay").value=pay.period?.anchor ?? 1;
+  $("ownNorm").value=pay.period?.limit ?? "";
+  $("extraPercent").value=pay.period?.percent ?? 0;
   $("payKind").value = pay.kind;
   $("payRate").value = Number.isFinite(pay.rate) ? pay.rate : "";
   $("payHoursMode").value = pay.hoursMode;
@@ -1195,6 +1261,7 @@ function initPay() {
     }
   });
   for (const id of [
+    "periodDay","ownNorm","extraPercent",
     "payKind",
     "payRate",
     "payHoursMode",
@@ -1422,8 +1489,9 @@ function calcPeriod(m, c, p, previous) {
     prorate: salary && p.prorate,
     addons: p.addons,
   });
+  const ot=overtime(hrs,p.period?.limit??norm,p.period?.percent??0,salary?null:idx.rate);
   const ded = payroll(
-    r.total + adj.extra,
+    r.total + adj.extra + ot.extra,
     r.base,
     p.deductions,
     p.kz,
@@ -1434,7 +1502,7 @@ function calcPeriod(m, c, p, previous) {
     ded.cumulative = null;
     ded.partial = true;
   }
-  return { ...ded, hrs, norm, idx, r, pr };
+  return { ...ded, hrs, norm, idx, r, pr, ot };
 }
 function estimateForMonth(m, c, p) {
   let previous = null;
@@ -1463,8 +1531,8 @@ function displayPay(out) {
   $("payMonth").textContent =
     (pay.hoursMode === "manual" ? "Введено " : "По графику с отметками ") +
     hours(hrs) +
-    " · норма " +
-    hours(norm);
+    " · офиц. норма " +
+    hours(norm) + (pay.period?.limit!=null?" · своя норма для переработки "+hours(pay.period.limit):"");
   const line = (el, t, tag = "p") => {
     const a = document.createElement(tag);
     a.textContent = t;
@@ -1480,6 +1548,7 @@ function displayPay(out) {
     row.className = "amount";
     line(row, money(n), "strong");
   }
+  if(z.ot.extra)line(out,"Переработка · "+hours(z.ot.hours)+" · +"+money(z.ot.extra));
   if (pr)
     line(
       out,
@@ -1605,17 +1674,77 @@ function displayPay(out) {
     );
   }
 }
+// Cross-month windows are an independent hourly breakdown, never a second
+// payroll run. Reuse each month’s version and its own indexed rate.
+function renderWindow(){
+  const el=$("periodBody");
+  el.replaceChildren();
+  $("periodInfo").hidden=!hasSchedule();
+  if(!hasSchedule())return;
+  const line=text=>el.append(element("p",text,"fine"));
+  const hours=h=>fmtNum.format(h)+" ч";
+  const nextKey=iso(Date.UTC(year,month+1,1)).slice(0,7);
+  const start=pay.period?.anchor??1;
+  const next=nextKey>"2100-12"?start:(payAt(nextKey)?.period?.anchor??1);
+  const [from,to]=payWindow(year,month,start,next);
+  const date=t=>new Date(t).toLocaleDateString("ru-RU",{timeZone:"UTC"});
+  const outside=to>Date.UTC(2101,0,1);
+  const custom=start!==1||next!==1;
+  $("periodTitle").textContent=custom?date(from)+" – "+date(to-86400000):"Часы и переработка";
+  let paid=0,cents=0,canSum=true,forecast=false,pauses=0;
+  if(!outside){
+    for(let a=from;a<to;){
+      const d=new Date(a),y=d.getUTCFullYear(),m=d.getUTCMonth();
+      const key=iso(a).slice(0,7), c=scheduleAt(key),p=payAt(key);
+      const end=Math.min(to,Date.UTC(y,m+1,1));
+      if(!c||!p||p.hoursMode==="manual"){canSum=false;break}
+      let minutes=0;
+      for(let t=a;t<end;t+=86400000){
+        const fact=history.worked[iso(t)],plan=scheduledDailyHours(t,c.mode,c);
+        if(plan==null&&fact==null){canSum=false;break}
+        if(c.mode==="shift"&&classify(t,c.mode,c).travel!=="none"&&fact>0){canSum=false;break}
+        minutes+=Math.round((fact??plan)*60);
+        if(fact==null)pauses+=Math.round(((attendance(t,c.mode,c)??0)-plan)*60);
+      }
+      if(!canSum)break;
+      forecast ||= y>2027;
+      paid+=minutes;
+      if(p.kind!=="hour"||p.rate==null)cents=null;
+      else if(cents!==null){
+        const rate=indexedRate(p.rate,p.indexEnabled,p.indexPercent,p.indexBase,y,m).rate;
+        cents+=Math.round(payEstimate({kind:"hour",rate,hours:minutes/60}).base*100);
+      }
+      a=end;
+    }
+    if(canSum){
+      line((forecast?"Предварительно · ":"")+"К оплате по плану с фактами · "+hours(paid/60));
+      if(pauses)line("Вычтено из плана · "+pauses+" мин. Оплаченный факт без повторного вычета.");
+      if(custom){
+        if(cents!==null)line("По часовым ставкам · "+(fx?.(cents/100)??money(cents/100)));
+        line("До надбавок и удержаний. Оклад, надбавки и налоги считаются за календарный месяц. Суммы не складываются.");
+      }
+    }else line("Разбивка периода недоступна без данных по дням.");
+  }else line("За пределами календаря.");
+  const limit=pay.period?.limit??getPayNorm(month);
+  const total=pay.hoursMode==="manual"?pay.manualByMonth[monthKey()]:
+    actualHours(year>2027&&standardMode(prefs.mode)?weekdayPlan(...monthBounds(year,month),prefs):scheduled(month),
+    premiumCalc(...monthBounds(year,month),prefs.mode,prefs,pay,0).adjust);
+  const ot=overtime(total,limit);
+  line(monthNames[month]+" · "+(pay.period?.limit!=null?"своя норма":"официальная норма")+" · "+(limit==null?"—":hours(limit)));
+  line(ot.hours==null?"Переработка не определена":"Переработка за месяц · "+hours(ot.hours)+" · доплата "+(pay.period?.percent??0)+" %");
+  line("Оценка по выбранной норме. Сверьте с договором.");
+}
 function renderPay() {
+  $("extraPercent").disabled=pay.kind!=="hour";
+  $("basisWrap").hidden=prefs.mode!=="shift";
+  try{renderWindow()}catch(e){$("periodBody").textContent=e.message}
   const salary = pay.kind === "salary",
     manual = pay.hoursMode === "manual",
     prorate = salary && pay.prorate,
     premOn = pay.holidayEnabled || pay.restEnabled || pay.weekendEnabled;
   $("rateLabel").textContent = salary ? "Оклад, ₸/мес." : "Ставка, ₸/ч";
   $("prorateWrap").hidden = !salary;
-  $("basisWrap").hidden = !(
-    prefs.mode === "shift" &&
-    (prorate || (salary && premOn && pay.salaryRateMode === "norm"))
-  );
+
   $("salaryRateWrap").hidden = !(salary && premOn);
   $("manualHoursWrap").hidden = !manual;
   const out = $("payOutput");
@@ -1781,6 +1910,7 @@ else alarms();
 setupPalette();
 initPay();
 setupV7();
+setupGuide();
 fx = initFx($, kzDate, () => renderPay());
 $("fxQuick").onclick = () => {
   openEditor();
@@ -1813,12 +1943,14 @@ function showHours(a, b, plan) {
 }
 function renderNext() {
   const today = kzDate();
-  let result = nextWorkTimeline(today, personalVersions(), history.start);
+  // Only this card forecasts weekdays. The confirmed ICS data is unchanged.
+  const versions = personalVersions().map(v => ({...v, value:{...v.value, forecast:true}}));
+  let result = nextWorkTimeline(today, versions, history.start);
   let label = "Ближайшая работа";
   if (result.status === "ok") {
     const next = scheduleAt(result.date.slice(0, 7));
     if (next?.mode === "shift") {
-      label = "Начало вахты";
+      label = "Ближайшая смена";
       // Skip an already started work block, never the first day of a new one.
       let t = parseISO(result.date);
       for (let i = 0; i < 366; i++, t += 86400000) {
@@ -1826,21 +1958,23 @@ function renderNext() {
           prev = iso(t - 86400000);
         const c = scheduleAt(day.slice(0, 7)),
           p = scheduleAt(prev.slice(0, 7));
-        if (c?.mode !== "shift") {
-          label = "Ближайшая смена";
-          break;
-        }
+        if (c?.mode !== "shift" || !validDay(t)) break;
         if (
+          shiftStatus(t, c) === "work" &&
           classify(t, "shift", c).kind === "work" &&
           (p?.mode !== "shift" ||
-            classify(t - 86400000, "shift", p).kind !== "work")
+            shiftStatus(t - 86400000, p) !== "work")
         ) {
+          label = "Начало вахты";
           result = { date: day, status: "ok" };
           break;
         }
       }
     }
   }
+  if (result.status === "ok" && !validDay(parseISO(result.date))) result = {status:"no-data"};
+  if (result.status === "ok" && result.date >= "2028" && label === "Ближайшая работа")
+    label = "По циклу ≈";
   const el = $("nextWork"),
     title = document.createElement("small"),
     value = document.createElement("strong");
@@ -1910,9 +2044,12 @@ function editor(t) {
   $("memo").value = d?.note || "";
   $("planned").value = d?.plan ?? "";
   $("actual").value = history.worked[key] ?? "";
-  $("planned").placeholder = hasSchedule() ? scheduledDailyHours(t, prefs.mode, prefs) ?? "—" : "—";
+  $("planned").placeholder = hasSchedule() ? attendance(t, prefs.mode, {...prefs,days:null}) ?? "—" : "—";
+  $("dayPause").value=d?.pause??"";
+  $("dayPause").placeholder=String(prefs.mode==="shift"?prefs.pause??0:0);
+  previewDay();
   $("dayHint").textContent = hasSchedule()
-    ? "Пустой факт следует плану. Для отсутствия укажите 0. Отпускные и пособия отдельно."
+    ? "Факт уже без перерыва. Оставьте пустым для плана или укажите 0 для невыхода."
     : "До начала истории доступны отметки без расчёта зарплаты.";
   $("localHoliday").hidden = SUPPORTED_YEARS.includes(year);
   $("personalHoliday").checked = !!history.holidayManual[key];
@@ -1930,12 +2067,25 @@ function editor(t) {
     prefs.mode === "shift" ? prefs.hours : 12,
   ])) {
     const q = document.createElement("button");
-    q.textContent = n + " ч";
+    q.textContent = n === 0 ? "Не вышел" : n + " ч";
     q.onclick = () => {
       $("actual").value = n;
+      previewDay();
     };
     $("quick").append(q);
   }
+}
+function previewDay(){
+  const el=$("dayPaid");
+  if(selected==null||!hasSchedule()){el.textContent="";return}
+  try{
+    const key=iso(selected);
+    const edit={status:$("category").value,plan:$("planned").value===""?null:$("planned").valueAsNumber};
+    if($("dayPause").value!=="")edit.pause=$("dayPause").valueAsNumber;
+    const c={...prefs,days:{[key]:edit}};
+    const plan=scheduledDailyHours(selected,c.mode,c);
+    el.textContent="К оплате · "+($("actual").value!==""?$("actual").value:plan==null?"—":fmtNum.format(plan))+" ч";
+  }catch(e){el.textContent=e.message}
 }
 function saveDay(reset) {
   const key = iso(selected),
@@ -1955,7 +2105,7 @@ function saveDay(reset) {
     for (const map of ["days", "worked", "travelManual", "holidayManual"])
       delete next[map][key];
   } else {
-    if (!["planned", "actual", "when"].every((id) => $(id).reportValidity()))
+    if (!["planned", "actual", "when","dayPause"].every((id) => $(id).reportValidity()))
       return;
     if (!when && $("message").value)
       return ($("badDay").textContent = "Укажите время напоминания.");
@@ -1986,9 +2136,17 @@ function saveDay(reset) {
           zone: $("zone").value,
         }
       : null;
-    if (status === "auto" && plan === null && !note && !reminder)
+    const pause=absent?null:read("dayPause");
+    if (status === "auto" && plan === null && !note && !reminder && pause===null)
       delete next.days[key];
-    else next.days[key] = { status, plan, note, reminder };
+    else next.days[key] = { status, plan, note, reminder, ...(pause===null?{}:{pause}) };
+    if(hasSchedule()){
+      try{
+        const c={...prefs,days:next.days};
+        if(pause>0&&!attendance(selected,c.mode,c))throw Error("Укажите длительность смены.");
+        scheduledDailyHours(selected,c.mode,c);
+      }catch(e){$("badDay").textContent=e.message;return}
+    }
     if (fact === null) delete next.worked[key];
     else next.worked[key] = fact;
     if (!$("localHoliday").hidden) {
@@ -2016,6 +2174,8 @@ function overview() {
   const start = Math.min(Math.floor(index / n) * n, 1320 - n);
   const first = new Date(Date.UTC(1991, start, 1)),
     last = new Date(Date.UTC(1991, start + n - 1, 1));
+  if (last.getUTCFullYear() > 2027 && first.getUTCFullYear() <= 2027)
+    $("estimate").textContent = "С 2028 года — предварительный план без официальных праздников, переносов и норм.";
   const same = first.getUTCFullYear() === last.getUTCFullYear();
   const tag = (d) => monthNames[d.getUTCMonth()].slice(0, 3);
   $("monthLabel").textContent =
@@ -2153,6 +2313,7 @@ function norms() {
 function setupViews() {
   for (const [value, name] of Object.entries(categories))
     $("category").add(new Option(name, value));
+  for(const id of ["dayPause","actual","planned"])$(id).oninput=previewDay;
   $("category").onchange = () => {
     const s = $("category").value;
     $("planned").value = ["off", "sick", "travel", "vacation"].includes(s)
@@ -2160,6 +2321,11 @@ function setupViews() {
       : s === "training"
         ? 8
         : "";
+    if(["off","sick","travel","vacation"].includes(s)){
+      $("actual").value=0;
+      $("dayPause").value="";
+    }
+    previewDay();
   };
   $("saveDay").onclick = () => saveDay(false);
   $("revertDay").onclick = () => saveDay(true);
@@ -2179,6 +2345,12 @@ function setupViews() {
     link.href = "https://github.com/doctorcto99-sketch/production-calendar-kz";
     link.textContent = "Исходный код на GitHub";
     $("repoInfo").replaceChildren(link);
+    const issues = document.createElement("a");
+    issues.href = link.href + "/issues";
+    issues.id = "issueLink";
+    issues.textContent = "Открыть обсуждения GitHub Issues";
+    issues.rel = link.rel = "noreferrer noopener";
+    $("feedback").append(issues,element("p","Текст не отправляется. Публикуйте только сведения, которые можно показать всем.","fine"));
     $("checkUpdate").disabled = false;
     $("checkUpdate").onclick = () => window.NativeCalendar.checkUpdate();
   }
@@ -2358,7 +2530,7 @@ function dayInfo(t) {
     actual = history.worked[key],
     d = history.days[key];
   const hours =
-    "План " +
+    (plan!=null && attendance(t,c.mode,c)>plan ? "План к оплате " : "План ") +
     (plan == null ? "—" : fmtNum.format(plan) + " ч") +
     "   ·   Факт " +
     (actual == null ? "—" : fmtNum.format(actual) + " ч");
@@ -2445,6 +2617,8 @@ function drawDiary(n) {
   $("prev").disabled = !validDay(t + n * 86400000);
   $("next").disabled = !validDay(t - n * 86400000);
   if (n === -7) {
+    if (a < Date.UTC(2028,0,1) && b >= Date.UTC(2028,0,1))
+      $("estimate").textContent = "С 2028 года — предварительный план без официальных праздников, переносов и норм.";
     $("monthLabel").textContent =
       shortDate(a) +
       " – " +
@@ -2494,7 +2668,14 @@ function shiftPreview() {
   const target = $("cyclePreview");
   target.replaceChildren();
   if (prefs.mode !== "shift" || !validMonth($("effectiveMonth").value)) return;
-  const base = parseISO($("effectiveMonth").value + "-01");
+  const base = parseISO(prefs.anchor.slice(0, 7) + "-01");
+  const rest = prefs.phase === "off";
+  const edge = parseISO(prefs.anchor) + (rest ? prefs.off : prefs.on) * 86400000;
+  $("phasePreview").textContent =
+    prefs.on + "/" + prefs.off + " · " + (rest ? "отдых" : "работа") +
+    " с " + shortDate(parseISO(prefs.anchor)) +
+    (validDay(edge) ? (rest ? " · работа с " : " · отдых с ") + shortDate(edge) : "") +
+    ". Версия с " + $("effectiveMonth").value + ".";
   for (let j = 0; j < 2; j++) {
     const d = new Date(base);
     d.setUTCMonth(d.getUTCMonth() + j);
@@ -2512,7 +2693,11 @@ function shiftPreview() {
     ))
       {
         const cell=element("i",i?.day ?? "",i?.kind || "");
-        if(i)mark(cell,i,"shift",iso(i.t),history);
+        if(i) {
+          cell.dataset.date = iso(i.t);
+          if (cell.dataset.date === prefs.anchor) cell.classList.add("focusDate");
+          mark(cell,i,"shift",iso(i.t),history);
+        }
         grid.append(cell);
       }
     box.append(grid);
@@ -2784,6 +2969,7 @@ function setupRange() {
         d = history.days[key];
       prior[key] = d ?? null;
       next.days[key] = {
+        ...(d?.pause!=null&&!["off","sick","travel","vacation"].includes(data.type)?{pause:d.pause}:{}),
         status: data.type,
         plan: data.plan,
         note: d?.note ?? "",
@@ -2814,4 +3000,57 @@ function setupRange() {
       render();
     }
   };
+}
+
+// An inline hint, never a modal. Only the guide preference is persisted.
+function closeGuide(reason = "skipped") {
+  const guide = $("guide"), group = $("guideGroup");
+  if (guide.hidden) return false;
+  const replay = group.contains(guide);
+  const inside = guide.contains(document.activeElement);
+  guide.hidden = true;
+  if (replay) group.open = false;
+  try { localStorage.setItem("calendar-kz-guide", reason); } catch {}
+  if (inside) (replay ? group.querySelector("summary") : $("periodToggle")).focus({preventScroll:true});
+  return true;
+}
+function setupGuide(){
+  const cards = [
+    ["Календарь", "Листайте влево или вправо. Сведите пальцы для обзора. Дату и масштаб можно выбрать по заголовку."],
+    ["Мой график", "В настройках откройте «График». Для вахты выберите цикл, дату и первый день работы или отдыха."],
+    ["Один день", "Нажмите дату → «Редактировать день». Укажите план и факт. Здесь же можно добавить заметку или напоминание."],
+    ["Оплата и копия", "Сравните план, факт и норму под месяцем. В настройках доступны ставка, валюта и резервная копия."]
+  ];
+  const guide = $("guide"), group = $("guideGroup");
+  let step = 0;
+  function show(n){
+    step = n;
+    $("guideTitle").textContent = (step+1)+" из "+cards.length+" · "+cards[step][0];
+    $("guideText").textContent = cards[step][1];
+    $("prevGuide").hidden = step===0;
+    $("nextGuide").textContent = step===cards.length-1 ? "Готово" : "Далее";
+    guide.hidden = false;
+  }
+  $("skipGuide").onclick = () => closeGuide();
+  $("prevGuide").onclick = () => { if (step) show(step-1); if (!step) $("nextGuide").focus(); };
+  $("nextGuide").onclick = () => step===cards.length-1 ? closeGuide("done") : show(step+1);
+  group.ontoggle = () => {
+    if (group.open) {
+      group.append(guide);
+      show(0);
+      group.scrollIntoView({block:"nearest"});
+    } else if (group.contains(guide)) closeGuide();
+  };
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && !e.repeat && closeGuide()){
+      e.preventDefault();e.stopPropagation();
+    }
+  },true);
+  window.closeCalendarGuide = () => closeGuide();
+  // Leave the day target in place until its click has actually completed.
+  document.addEventListener("click",e=>{
+    if (!guide.hidden && !group.contains(guide) && !guide.contains(e.target) &&
+        e.target.closest("button,a,summary,select,input")) closeGuide();
+  });
+  if(firstVisit && !locked)show(0);
 }

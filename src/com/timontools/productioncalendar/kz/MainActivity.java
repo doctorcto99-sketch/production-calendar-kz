@@ -94,7 +94,7 @@ public final class MainActivity extends Activity {
    }
    @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request){
     Uri u=request.getUrl();if(request.isForMainFrame()&&HOME.equals(u.toString()))return false;
-    if(request.isForMainFrame()&&request.hasGesture()&&(SOURCES.contains(u.toString())||(Updates.PUBLIC&&Updates.REPO.equals(u.toString())))){
+    if(request.isForMainFrame()&&request.hasGesture()&&(SOURCES.contains(u.toString())||(Updates.PUBLIC&&Policy.external(u.toString())))){
      new AlertDialog.Builder(MainActivity.this).setTitle("Открыть ссылку?").setMessage("Откроется внешний браузер. Календарь остаётся локальным.").setNegativeButton("Отмена",null).setPositiveButton("Открыть",(d,w)->{try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception e){Toast.makeText(MainActivity.this,"Нет браузера",Toast.LENGTH_SHORT).show();}}).show();
     }return true;
    }
@@ -178,6 +178,6 @@ public final class MainActivity extends Activity {
  }
  private void status(String s){statusFor("icsNote",s);}
  private void statusFor(String target,String s){if(web!=null&&!isFinishing()&&HOME.equals(web.getUrl())&&("icsNote".equals(target)||"backupStatus".equals(target)))web.evaluateJavascript("document.getElementById("+JSONObject.quote(target)+").textContent="+JSONObject.quote(s),null);}
- @Override public void onBackPressed(){if(web==null){finish();return;}web.evaluateJavascript("(function(){var d=document.querySelector('dialog[open]');if(d&&d.open){d.close();return true;}return false;})()",value->{if("true".equals(value))return;if(web!=null&&web.canGoBack())web.goBack();else finish();});}
+ @Override public void onBackPressed(){if(web==null){finish();return;}web.evaluateJavascript("(function(){if(window.closeCalendarGuide&&window.closeCalendarGuide())return true;var d=document.querySelector('dialog[open]');if(d&&d.open){d.close();return true;}return false;})()",value->{if("true".equals(value))return;if(web!=null&&web.canGoBack())web.goBack();else finish();});}
  @Override protected void onDestroy(){if(web!=null){web.removeJavascriptInterface("NativeCalendar");web.stopLoading();web.destroy();web=null;}pendingICS=null;super.onDestroy();}
 }

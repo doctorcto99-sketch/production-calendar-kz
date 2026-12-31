@@ -10,6 +10,30 @@ import java.util.Locale;
 final class Policy {
  static final String APP="com.timontools.productioncalendar.kz";
  static final String ASSET="production-calendar-kz-universal.apk";
+ static final String PATH="doctorcto99-sketch/production-calendar-kz";
+ static final String REPO="https://github.com/"+PATH;
+ static final String LATEST="https://api.github.com/repos/"+PATH+"/releases/latest";
+ static final String ISSUES=REPO+"/issues";
+ static final String TAG="v(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})";
+ static boolean external(String url){return REPO.equals(url)||ISSUES.equals(url);}
+ static boolean stable(String tag,boolean draft,boolean prerelease){
+  return !draft&&!prerelease&&tag!=null&&tag.matches(TAG);
+ }
+ static boolean newer(String tag,String current){
+  if(!stable(tag,false,false)||!stable("v"+current,false,false))return false;
+  String[] a=tag.substring(1).split("\\."),b=current.split("\\.");
+  for(int i=0;i<3;i++){
+   int x=Integer.parseInt(a[i]),y=Integer.parseInt(b[i]);
+   if(x!=y)return x>y;
+  }
+  return false;
+ }
+ static String assetUrl(String tag){return REPO+"/releases/download/"+tag+"/"+ASSET;}
+ static boolean releaseAsset(String tag,String name,String address,String state,long size,String digest){
+  return stable(tag,false,false)&&ASSET.equals(name)&&assetUrl(tag).equals(address)
+    &&"uploaded".equals(state)&&size>0&&size<=LIMIT&&digest!=null&&digest.matches("sha256:[a-f0-9]{64}");
+ }
+ static boolean noRelease(int status,boolean asset){return !asset&&status==404;}
  static final long LIMIT=128L*1024*1024;
  static long instant(String id,String when,String zone){
   if(!id.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")||LocalDate.parse(id).getYear()<1991||
@@ -25,7 +49,7 @@ final class Policy {
  }
  static boolean redirect(URI u){
   return "https".equals(u.getScheme())&&"release-assets.githubusercontent.com".equals(u.getRawAuthority())
-   &&u.getRawFragment()==null&&u.getRawPath().startsWith("/github-production-release-asset/")&&u.normalize().equals(u);
+   &&u.getRawFragment()==null&&u.getRawPath().matches("/github-production-release-asset/1519049764/[A-Za-z0-9_-]+")&&u.normalize().equals(u);
  }
  static boolean upgrade(String pkg,long current,long candidate,int sdk,int min,Set<String> installed,Set<String> apk){
   return APP.equals(pkg)&&candidate>current&&min<=sdk&&!installed.isEmpty()&&installed.equals(apk);
