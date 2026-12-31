@@ -1,0 +1,10 @@
+<resources>
+ <style name="DayHost" parent="DayBars">
+  <item name="android:isLightTheme">true</item>
+  <item name="android:forceDarkAllowed">false</item>
+ </style>
+ <style name="NightHost" parent="NightBars">
+  <item name="android:isLightTheme">false</item>
+  <item name="android:forceDarkAllowed">false</item>
+ </style>
+</resources>
